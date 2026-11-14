@@ -1,0 +1,92 @@
+name: Tar1090 firmware build
+
+on:
+  push:
+    branches: [ tar1090-support ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tar1090-build
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware ${{ matrix.disp }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { disp: ili9341, num: 1, target: esp32 }
+          - { disp: st7796, num: 2, target: esp32 }
+          - { disp: ili9486, num: 3, target: esp32 }
+          - { disp: gc9a01, num: 4, target: esp32c3 }
+          - { disp: es3c28p, num: 7, target: esp32s3 }
+          - { disp: nmcydc5, num: 8, target: esp32c5 }
+          - { disp: crowadv28, num: 9, target: esp32s3 }
+          - { disp: crowadv50, num: 10, target: esp32s3 }
+          - { disp: jc8048w550, num: 11, target: esp32s3 }
+          - { disp: tab5, num: 12, target: esp32p4 }
+          - { disp: esp4827s043, num: 13, target: esp32s3 }
+          - { disp: crow70, num: 14, target: esp32s3 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/project" -w /project/firmware --user root \
+            espressif/idf:release-v5.5 \
+            bash -c "git config --global --add safe.directory /project && \
+                     idf.py --no-ccache -B build_${{ matrix.disp }} \
+                       -DSDKCONFIG=/project/firmware/build_${{ matrix.disp }}/sdkconfig \
+                       -DIDF_TARGET=${{ matrix.target }} -DRADAR_DISPLAY=${{ matrix.num }} build"
+
+      - name: Collect the binaries
+        run: |
+          B=firmware/build_${{ matrix.disp }}
+          mkdir -p out/${{ matrix.disp }}
+          cp "$B/bootloader/bootloader.bin" "$B/partition_table/partition-table.bin" \
+             "$B/owlos-flight-radar.bin" "$B/flash_args" out/${{ matrix.disp }}/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-${{ matrix.disp }}
+          path: out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elf-${{ matrix.disp }}
+          path: |
+            firmware/build_${{ matrix.disp }}/owlos-flight-radar.elf
+            firmware/build_${{ matrix.disp }}/sdkconfig
+          retention-days: 90
+
+  web:
+    name: Radar in the browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          VER=$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' CHANGES.md | head -n 1)
+          FONTS="../core/font_small.c ../core/font_medium.c ../core/font_large.c ../core/font_huge.c"
+          GLASS="../core/font_glass_small.c ../core/font_glass_medium.c ../core/font_glass_large.c ../core/font_glass_huge.c ../core/font_glass_tiny.c"
+          for one in 10:Twin:twin 1:Twin1:twin1 2:Twin2:twin2 4:Twin4:twin4 13:Twin5:twin5; do
+            IFS=: read -r display name file <<< "$one"
+            letters=$FONTS
+            [ "$display" = 10 ] && letters=$GLASS
+            docker run --rm -v "${{ github.workspace }}:/project" -w /project/web --user root \
+              emscripten/emsdk:6.0.13 emcc @emcc.args $letters "-DFLIGHT_VERSION=\"$VER\"" \
+              "-DRADAR_DISPLAY=$display" "-sEXPORT_NAME=$name" -o "$file.js"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: |
+            web/index.html
+            web/twin*.js
+            web/twin*.wasm
