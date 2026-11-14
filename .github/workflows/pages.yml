@@ -11,7 +11,7 @@ name: Firmware and flasher site
 
 on:
   push:
-    branches: [ main, tar1090-support ]
+    branches: [ main ]
   workflow_dispatch:
 
 # each job asks for what it needs on top of this
