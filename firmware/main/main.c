@@ -1073,7 +1073,7 @@ static void fetch_task(void *arg)
             if (fr24) every = FR24_EVERY_MS;
             if (status == 429) every *= 3;            // too many requests: slow down
             s_fp = FP_WATCH;
-            if (status != 429) watch_lookup(&rd, server);   // on the free networks, FR24 or not
+            if (!custom && status != 429) watch_lookup(&rd, server);   // custom tar1090 mode makes no public feed requests
             s_fp = FP_UPDATE;
             update_check();
             s_fp = FP_ALIVE;
@@ -1257,6 +1257,7 @@ static int set_cfg(const char *j, fr_cfg_t *c, int has_key)
     if (json_num(j, "lon", &v)) { c->lon = (float)v; home = 1; }
     const int named = json_str(j, "place", c->place, sizeof c->place);
     const int land = json_str(j, "country", c->country, sizeof c->country);
+    json_str(j, "host", c->host, sizeof c->host);
     if (home && !named) c->place[0] = 0;                    // a new home without a name: the board asks OSM for it
     if (home && !land) c->country[0] = 0;
     if (json_str(j, "src", src, sizeof src)) c->source = !strcmp(src, "fr24") ? SRC_FR24 : SRC_FREE;
