@@ -2,7 +2,7 @@ name: Tar1090 firmware build
 
 on:
   push:
-    branches: [ tar1090-support ]
+    branches: [ tar1090-support-2 ]
 
 permissions:
   contents: read
